@@ -1,0 +1,63 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag ou commit a aplicar"
+        required: true
+        default: main
+      acao:
+        description: "apply cria/atualiza; destroy derruba tudo deste repositório (apaga os bancos)"
+        type: choice
+        options: [apply, destroy]
+        default: apply
+
+concurrency:
+  group: cd-infra-db
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    # Só roda com a AWS habilitada na org (variável AWS_HABILITADO).
+    if: vars.AWS_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_REGION: us-east-1
+      # push na main não tem inputs: vale apply.
+      ACAO: ${{ inputs.acao || 'apply' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.9"
+          terraform_wrapper: false
+
+      # A conta vem da credencial (sts): nenhum id de conta no repo.
+      - name: Backend do state
+        id: backend
+        run: echo "config=$(bash scripts/backend.sh)" >> "$GITHUB_OUTPUT"
+      - name: Garante o bucket do state (conta nova do Lab)
+        if: env.ACAO == 'apply'
+        env:
+          BACKEND: ${{ steps.backend.outputs.config }}
+        run: bash scripts/garantir-bucket-state.sh "$BACKEND"
+      - name: Init
+        env:
+          BACKEND: ${{ steps.backend.outputs.config }}
+        run: terraform init -input=false -backend-config="$BACKEND"
+
+      # Depende do hck-fiapx-infra-k8s aplicado (remote state e cluster de pé).
+      - name: Apply
+        if: env.ACAO == 'apply'
+        run: terraform apply -auto-approve -input=false
+      - name: Destroy
+        if: env.ACAO == 'destroy'
+        run: terraform destroy -auto-approve -input=false
