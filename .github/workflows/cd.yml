@@ -58,6 +58,11 @@ jobs:
       - name: Apply
         if: env.ACAO == 'apply'
         run: terraform apply -auto-approve -input=false
+      - name: Teste de aceite (isolamento dos bancos em homolog)
+        if: env.ACAO == 'apply'
+        run: |
+          aws eks update-kubeconfig --region "$AWS_REGION" --name hck-fiapx-eks
+          bash test/verificar-isolamento.sh homolog
       - name: Destroy
         if: env.ACAO == 'destroy'
         run: terraform destroy -auto-approve -input=false

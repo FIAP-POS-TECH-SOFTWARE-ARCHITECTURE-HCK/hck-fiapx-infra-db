@@ -98,3 +98,40 @@ run "rds_e_ssm_de_banco" {
     error_message = "DATABASE_URL SecureString no formato postgresql://<usuario>:<senha>@<host>:5432/<banco>?schema=public&sslmode=require"
   }
 }
+
+run "bootstrap_dos_bancos" {
+  command = apply
+
+  assert {
+    condition = alltrue([for banco in ["fiapx_auth_homolog", "fiapx_auth_prod", "fiapx_video_homolog", "fiapx_video_prod"] :
+      strcontains(kubernetes_secret_v1.bootstrap.data["bootstrap.sql"], "CREATE DATABASE %I OWNER %I', '${banco}', '${banco}'")
+      && strcontains(kubernetes_secret_v1.bootstrap.data["bootstrap.sql"], "REVOKE ALL ON DATABASE ${banco} FROM PUBLIC;")
+    ])
+    error_message = "SQL cria os 4 bancos com dono de mesmo nome e tira o acesso de PUBLIC"
+  }
+
+  assert {
+    condition     = strcontains(kubernetes_secret_v1.bootstrap.data["bootstrap.sql"], "PASSWORD '${random_password.usuario["homolog/auth"].result}'")
+    error_message = "a senha do usuário no SQL é a mesma da DATABASE_URL"
+  }
+
+  assert {
+    condition = (
+      kubernetes_secret_v1.bootstrap.metadata[0].namespace == "plataforma"
+      && kubernetes_job_v1.bootstrap.metadata[0].namespace == "plataforma"
+      && startswith(kubernetes_job_v1.bootstrap.metadata[0].name, "hck-fiapx-db-bootstrap-")
+      && kubernetes_job_v1.bootstrap.wait_for_completion
+    )
+    error_message = "Job hck-fiapx-db-bootstrap-<hash> no namespace plataforma, com o apply esperando o fim"
+  }
+
+  assert {
+    condition = (
+      kubernetes_job_v1.bootstrap.spec[0].template[0].spec[0].container[0].image == "postgres:17-alpine"
+      && strcontains(join(" ", kubernetes_job_v1.bootstrap.spec[0].template[0].spec[0].container[0].command), "host=hck-fiapx-db.abc123.us-east-1.rds.amazonaws.com")
+      && strcontains(join(" ", kubernetes_job_v1.bootstrap.spec[0].template[0].spec[0].container[0].command), "sslmode=require")
+      && !strcontains(join(" ", kubernetes_job_v1.bootstrap.spec[0].template[0].spec[0].container[0].command), random_password.master.result)
+    )
+    error_message = "psql do postgres:17-alpine no endpoint do RDS com TLS, sem senha na linha de comando"
+  }
+}

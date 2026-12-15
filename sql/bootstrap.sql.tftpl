@@ -1,0 +1,20 @@
+-- Bancos e usuários do FIAP X (renderizado pelo Terraform em bootstrap.tf).
+-- Roda com o usuário master do RDS no banco "postgres", via psql (\gexec), e é
+-- idempotente: pode rodar de novo a cada apply sem erro.
+-- Cada serviço tem um banco e um usuário de mesmo nome, dono do próprio banco e
+-- sem acesso aos outros. As tabelas são das migrations Prisma de cada serviço.
+\set ON_ERROR_STOP on
+%{ for banco in bancos ~}
+
+-- ${banco.nome}
+SELECT format('CREATE ROLE %I LOGIN', '${banco.nome}')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${banco.nome}')\gexec
+ALTER ROLE ${banco.nome} WITH LOGIN PASSWORD '${banco.senha}';
+-- O master precisa ser membro do usuário para criar o banco com ele como dono (PostgreSQL 16+).
+GRANT ${banco.nome} TO CURRENT_USER;
+SELECT format('CREATE DATABASE %I OWNER %I', '${banco.nome}', '${banco.nome}')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${banco.nome}')\gexec
+ALTER DATABASE ${banco.nome} OWNER TO ${banco.nome};
+REVOKE ALL ON DATABASE ${banco.nome} FROM PUBLIC;
+GRANT ALL ON DATABASE ${banco.nome} TO ${banco.nome};
+%{ endfor ~}
