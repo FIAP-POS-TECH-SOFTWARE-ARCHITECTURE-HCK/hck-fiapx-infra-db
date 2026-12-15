@@ -16,6 +16,13 @@ mock_provider "aws" {
       }]
     }
   }
+  mock_resource "aws_elasticache_cluster" {
+    defaults = {
+      cache_nodes = [{
+        address = "hck-fiapx-redis.abc123.0001.use1.cache.amazonaws.com"
+      }]
+    }
+  }
   mock_resource "aws_db_instance" {
     defaults = {
       address = "hck-fiapx-db.abc123.us-east-1.rds.amazonaws.com"
@@ -133,5 +140,109 @@ run "bootstrap_dos_bancos" {
       && !strcontains(join(" ", kubernetes_job_v1.bootstrap.spec[0].template[0].spec[0].container[0].command), random_password.master.result)
     )
     error_message = "psql do postgres:17-alpine no endpoint do RDS com TLS, sem senha na linha de comando"
+  }
+}
+
+run "redis_no_cluster" {
+  command = apply
+
+  assert {
+    condition     = var.redis_modo == "cluster" && length(aws_elasticache_cluster.redis) == 0
+    error_message = "padrão é o Redis no cluster (ElastiCache depende do spike no Lab)"
+  }
+
+  assert {
+    condition = (
+      toset([for d in kubernetes_deployment_v1.redis : "${d.metadata[0].namespace}/${d.metadata[0].name}"]) == toset(["homolog/hck-fiapx-redis", "prod/hck-fiapx-redis"])
+      && toset([for s in kubernetes_service_v1.redis : "${s.metadata[0].namespace}/${s.metadata[0].name}"]) == toset(["homolog/hck-fiapx-redis", "prod/hck-fiapx-redis"])
+    )
+    error_message = "Deployment e Service hck-fiapx-redis em cada namespace de ambiente"
+  }
+
+  assert {
+    condition = alltrue([for d in kubernetes_deployment_v1.redis :
+      d.spec[0].template[0].spec[0].container[0].image == "redis:7-alpine"
+      && strcontains(join(" ", d.spec[0].template[0].spec[0].container[0].args), "--maxmemory 128mb --maxmemory-policy allkeys-lru")
+      && strcontains(join(" ", d.spec[0].template[0].spec[0].container[0].args), "--appendonly no")
+    ])
+    error_message = "redis:7-alpine com 128 MB, allkeys-lru e sem persistência"
+  }
+
+  assert {
+    condition = (
+      aws_ssm_parameter.redis_url["homolog"].name == "/fiapx/homolog/redis-url"
+      && aws_ssm_parameter.redis_url["homolog"].value == "redis://hck-fiapx-redis:6379"
+      && aws_ssm_parameter.redis_url["prod"].value == "redis://hck-fiapx-redis:6379"
+    )
+    error_message = "REDIS_URL aponta para o Service do próprio namespace"
+  }
+}
+
+run "redis_elasticache" {
+  command = apply
+
+  variables {
+    redis_modo = "elasticache"
+  }
+
+  assert {
+    condition = (
+      aws_elasticache_cluster.redis[0].cluster_id == "hck-fiapx-redis"
+      && aws_elasticache_cluster.redis[0].engine == "redis"
+      && aws_elasticache_cluster.redis[0].node_type == "cache.t3.micro"
+      && aws_elasticache_cluster.redis[0].num_cache_nodes == 1
+      && length(kubernetes_deployment_v1.redis) == 0
+    )
+    error_message = "ElastiCache hck-fiapx-redis com 1 node cache.t3.micro e nada de Redis no cluster"
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.redis_nodes[0].from_port == 6379
+      && aws_vpc_security_group_ingress_rule.redis_nodes[0].referenced_security_group_id == "sg-0eks0000000000001"
+      && toset(aws_elasticache_subnet_group.redis[0].subnet_ids) == toset(["subnet-0aaaaaaaaaaaaaaa1", "subnet-0bbbbbbbbbbbbbbb2"])
+    )
+    error_message = "6379 só para os nodes do EKS, nas subnets do infra-k8s"
+  }
+
+  assert {
+    condition = (
+      aws_ssm_parameter.redis_url["homolog"].value == "redis://hck-fiapx-redis.abc123.0001.use1.cache.amazonaws.com:6379/0"
+      && aws_ssm_parameter.redis_url["prod"].value == "redis://hck-fiapx-redis.abc123.0001.use1.cache.amazonaws.com:6379/1"
+    )
+    error_message = "ElastiCache compartilhado: banco 0 em homolog e 1 em prod"
+  }
+}
+
+run "dynamodb_e_jwt" {
+  command = apply
+
+  assert {
+    condition = alltrue([for env in ["homolog", "prod"] :
+      aws_dynamodb_table.notificacoes[env].name == "hck-fiapx-notificacoes-${env}"
+      && aws_dynamodb_table.notificacoes[env].billing_mode == "PAY_PER_REQUEST"
+      && aws_dynamodb_table.notificacoes[env].hash_key == "pk" && aws_dynamodb_table.notificacoes[env].range_key == "sk"
+      && toset([for a in aws_dynamodb_table.notificacoes[env].attribute : "${a.name}:${a.type}"]) == toset(["pk:S", "sk:S"])
+      && aws_dynamodb_table.notificacoes[env].ttl[0].enabled && aws_dynamodb_table.notificacoes[env].ttl[0].attribute_name == "expiraEm"
+    ])
+    error_message = "tabela hck-fiapx-notificacoes-<env> on-demand com pk/sk string e TTL em expiraEm"
+  }
+
+  assert {
+    condition = alltrue([for env in ["homolog", "prod"] :
+      aws_ssm_parameter.dynamodb_notificacoes[env].name == "/fiapx/${env}/dynamodb-notificacoes"
+      && aws_ssm_parameter.dynamodb_notificacoes[env].value == "hck-fiapx-notificacoes-${env}"
+    ])
+    error_message = "SSM /fiapx/<env>/dynamodb-notificacoes com o nome da tabela"
+  }
+
+  assert {
+    condition = alltrue([for env in ["homolog", "prod"] :
+      tls_private_key.jwt[env].algorithm == "RSA" && tls_private_key.jwt[env].rsa_bits == 2048
+      && aws_ssm_parameter.jwt_private_key[env].name == "/fiapx/${env}/jwt-private-key"
+      && aws_ssm_parameter.jwt_private_key[env].type == "SecureString"
+      && aws_ssm_parameter.jwt_private_key[env].value == tls_private_key.jwt[env].private_key_pem_pkcs8
+    ])
+    error_message = "chave RSA 2048 por ambiente em SecureString /fiapx/<env>/jwt-private-key (PEM PKCS8)"
   }
 }

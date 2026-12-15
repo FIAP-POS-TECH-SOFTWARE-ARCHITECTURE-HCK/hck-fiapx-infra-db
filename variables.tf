@@ -21,3 +21,16 @@ variable "rds_instance_class" {
   type        = string
   default     = "db.t3.micro"
 }
+
+# ElastiCache depende do Lab liberar o serviço (spike na fase AWS). Até lá vale o
+# fallback: um Redis pequeno, sem persistência, em cada namespace de ambiente.
+variable "redis_modo" {
+  description = "cluster (Deployment redis:7-alpine por namespace) ou elasticache (um node compartilhado, banco 0 em homolog e 1 em prod)"
+  type        = string
+  default     = "cluster"
+
+  validation {
+    condition     = contains(["cluster", "elasticache"], var.redis_modo)
+    error_message = "redis_modo aceita \"cluster\" ou \"elasticache\"."
+  }
+}
