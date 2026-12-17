@@ -1,0 +1,5 @@
+# Copiar para terraform.tfvars (não versionado) só para mudar algum padrão.
+# A conta AWS nunca vai aqui: ela vem da credencial (sts). Senhas nunca vão aqui:
+# todas vêm de random_password.
+# environments       = ["homolog", "prod"]
+# rds_instance_class = "db.t3.micro"
