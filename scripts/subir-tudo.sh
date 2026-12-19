@@ -7,7 +7,7 @@
 #   4. CD do hck-fiapx-infra-db;
 #   5. gateway só com a API e os SSM (alvo=api), para o jwt-issuer existir;
 #   6. CDs de auth, video, processor, notification e web, por ambiente;
-#      depois o gateway completo (alvo=completo), com o smoke;
+#      depois o gateway completo (alvo=completo), com o smoke nesses ambientes;
 #   7. imprime as URLs.
 # Workflow que ainda não existe num repositório é pulado com aviso.
 #
@@ -66,7 +66,8 @@ for servico in "${SERVICOS[@]}"; do
     etapa "hck-fiapx-$servico" cd.yml "$REF" -f ambiente="$env"
   done
 done
-etapa hck-fiapx-infra-k8s "$WORKFLOW_GATEWAY" "$REF" -f ref="$REF" -f alvo=completo
+# Smoke da borda só nos ambientes que acabaram de receber os serviços.
+etapa hck-fiapx-infra-k8s "$WORKFLOW_GATEWAY" "$REF" -f ref="$REF" -f alvo=completo -f smoke="$AMBIENTES"
 
 echo
 info "ambiente no ar"
