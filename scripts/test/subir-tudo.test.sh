@@ -59,7 +59,7 @@ hck-fiapx-notification-service cd.yml ambiente=homolog
 hck-fiapx-notification-service cd.yml ambiente=prod
 hck-fiapx-web cd.yml ambiente=homolog
 hck-fiapx-web cd.yml ambiente=prod
-hck-fiapx-infra-k8s gateway.yml ref=develop alvo=completo"
+hck-fiapx-infra-k8s gateway.yml ref=develop alvo=completo smoke=homolog,prod"
 if [ "$STATUS" -eq 0 ] && [ "$RUNS" = "$ESPERADO" ]; then
   ok "dispara infra-k8s, infra-db, gateway (api), serviços por ambiente e gateway (completo) nessa ordem"
 else
@@ -86,10 +86,11 @@ fi
 
 # 6. --ambientes homolog → serviços só em homolog
 rodar --ambientes homolog
-if [ "$STATUS" -eq 0 ] && ! grep -q 'ambiente=prod' <<<"$RUNS" && [ "$(grep -c 'ambiente=homolog' <<<"$RUNS")" -eq 5 ]; then
-  ok "--ambientes homolog: os 5 CDs de serviço só em homolog"
+if [ "$STATUS" -eq 0 ] && ! grep -q 'ambiente=prod' <<<"$RUNS" && [ "$(grep -c 'ambiente=homolog' <<<"$RUNS")" -eq 5 ] \
+  && grep -qx 'hck-fiapx-infra-k8s gateway.yml ref=main alvo=completo smoke=homolog' <<<"$RUNS"; then
+  ok "--ambientes homolog: os 5 CDs de serviço e o smoke do gateway só em homolog"
 else
-  falha "--ambientes homolog: os 5 CDs de serviço só em homolog" "status=$STATUS runs=$RUNS"
+  falha "--ambientes homolog: os 5 CDs de serviço e o smoke do gateway só em homolog" "status=$STATUS runs=$RUNS"
 fi
 
 # 7. nenhum node Ready → reinicia as instâncias do node group e segue quando voltam
