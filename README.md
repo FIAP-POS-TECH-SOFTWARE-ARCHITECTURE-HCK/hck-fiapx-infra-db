@@ -1,5 +1,7 @@
 # hck-fiapx-infra-db
 
+## O que é
+
 Terraform dos dados do FIAP X, na mesma VPC do `hck-fiapx-infra-k8s`, e os scripts
 que sobem e derrubam o ambiente inteiro.
 
@@ -14,7 +16,9 @@ que sobem e derrubam o ambiente inteiro.
 
 Índice de todos os scripts de criação (infra, SQL, migrations): [docs/scripts-de-criacao.md](docs/scripts-de-criacao.md).
 
-## Parâmetros SSM
+Responsabilidade, entradas, saídas e decisões locais em [docs/arquitetura.md](docs/arquitetura.md).
+
+### Parâmetros SSM
 
 | Parâmetro | Tipo |
 |---|---|
@@ -28,13 +32,35 @@ quebrar a URL) e a chave JWT de `tls_private_key`. As duas ficam no state, que e
 bucket privado, criptografado e versionado: risco aceito para não haver passo manual a
 cada conta nova do Lab.
 
-## Dependências e ordem
+### Dependências e ordem
 
 Lê do state do `hck-fiapx-infra-k8s` (`fiapx/infra-k8s.tfstate`, mesmo bucket
 `hck-fiapx-tfstate-<conta>`) os outputs `cluster_name`, `vpc_id`, `public_subnet_ids` e
 `cluster_security_group_id`. Por isso roda **depois** do infra-k8s e **antes** dos serviços.
 
-## Subir e derrubar tudo
+### Custo aproximado (us-east-1)
+
+| Recurso | US$/h |
+|---|---|
+| RDS `db.t3.micro` + 20 GB gp3 | ~0,02 |
+| ElastiCache `cache.t3.micro` (só no modo `elasticache`) | ~0,02 |
+| DynamoDB on-demand, SSM Standard | ~0 parado |
+
+## Como rodar localmente
+
+Este repositório não tem processo para subir na máquina: sem AWS, rodam os testes do Terraform (providers falsos) e dos scripts, descritos em [Testes e cobertura](#testes-e-cobertura). Localmente, cada serviço usa o Postgres, o Redis e o DynamoDB (MiniStack) do próprio `docker-compose.dev.yml`.
+
+O sistema inteiro (os 4 serviços e a web) sobe com o script da web, com os repositórios clonados lado a lado:
+
+```bash
+cd ../hck-fiapx-web
+npm run e2e:ambiente            # http://localhost:3000
+npm run e2e:ambiente -- --parar
+```
+
+Na AWS, o ambiente inteiro sobe e desce por estes scripts:
+
+### Subir e derrubar tudo
 
 ```bash
 scripts/subir-tudo.sh [--ref develop|main] [--ambientes homolog,prod]
@@ -59,7 +85,17 @@ Contrato dos workflows disparados: `cd.yml` dos repositórios de infra com input
 `acao`; `gateway.yml` do infra-k8s com `ref`, `alvo` (`api`/`completo`) e `acao`;
 `cd.yml` dos serviços com `ambiente`.
 
-## CI e CD
+## Testes e cobertura
+
+| Comando | Confere |
+|---|---|
+| `terraform init -backend=false && terraform test` | nomes dos recursos, rede do RDS e do Redis, SQL do bootstrap, SSM (sem AWS) |
+| `bash scripts/test/<nome>.test.sh` | scripts com `aws`, `gh` e `kubectl` falsos |
+| `bash test/verificar-isolamento.sh homolog` | com o ambiente no ar: cada serviço entra no próprio banco e leva `permission denied for database` no do outro |
+
+Repositório só de Terraform, SQL e scripts shell: não passa pelo SonarQube.
+
+## CI/CD
 
 - **CI** (PR e push na `develop`): `terraform fmt`, `validate`, `terraform test` (providers
   falsos, sem AWS), testes e shellcheck dos scripts. `plan` só com `AWS_HABILITADO`.
@@ -67,18 +103,23 @@ Contrato dos workflows disparados: `cd.yml` dos repositórios de infra com input
   `AWS_HABILITADO`. Calcula o bucket de state pela conta, aplica (ou destrói) e, no apply,
   roda `test/verificar-isolamento.sh homolog`.
 
-## Testes
+## Configuração
 
-| Comando | Confere |
-|---|---|
-| `terraform init -backend=false && terraform test` | nomes do contrato, rede do RDS e do Redis, SQL do bootstrap, SSM (sem AWS) |
-| `bash scripts/test/<nome>.test.sh` | scripts com `aws`, `gh` e `kubectl` falsos |
-| `bash test/verificar-isolamento.sh homolog` | com o ambiente no ar: cada serviço entra no próprio banco e leva `permission denied for database` no do outro |
+Variáveis do Terraform (todas com padrão):
 
-## Custo aproximado (us-east-1)
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `aws_region` | `us-east-1` | região |
+| `environments` | `["homolog", "prod"]` | ambientes com bancos, Redis, tabela de notificações, chave JWT e SSM próprios |
+| `rds_instance_class` | `db.t3.micro` | classe do RDS |
+| `redis_modo` | `cluster` | `cluster` (um `redis:7-alpine` por namespace) ou `elasticache` (um node compartilhado, banco 0 em homolog e 1 em prod) |
 
-| Recurso | US$/h |
-|---|---|
-| RDS `db.t3.micro` + 20 GB gp3 | ~0,02 |
-| ElastiCache `cache.t3.micro` (só no modo `elasticache`) | ~0,02 |
-| DynamoDB on-demand, SSM Standard | ~0 parado |
+O bucket de state e a conta vêm da credencial do Lab; as credenciais são as mesmas da organização, atualizadas pelo `aws-refresh` do [hck-fiapx-infra-k8s](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-infra-k8s#credenciais-aws).
+
+## Links
+
+- [Arquitetura deste repositório](docs/arquitetura.md)
+- [Scripts de criação (infra, SQL, migrations)](docs/scripts-de-criacao.md)
+- [Visão geral da arquitetura do FIAP X](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-video-service/blob/main/docs/arquitetura/visao-geral.md)
+- [hck-fiapx-infra-k8s](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-infra-k8s) (sobe antes deste)
+- Organização: [FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK)
