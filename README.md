@@ -48,6 +48,9 @@ Lê do state do `hck-fiapx-infra-k8s` (`fiapx/infra-k8s.tfstate`, mesmo bucket
 
 ## Como rodar localmente
 
+> Primeira vez no projeto? O [guia de execução](docs/guia-de-execucao.md) mostra o passo a passo do zero: clonar os repositórios, rodar
+> tudo localmente e subir numa conta do AWS Academy.
+
 Este repositório não tem processo para subir na máquina: sem AWS, rodam os testes do Terraform (providers falsos) e dos scripts, descritos em [Testes e cobertura](#testes-e-cobertura). Localmente, cada serviço usa o Postgres, o Redis e o DynamoDB (MiniStack) do próprio `docker-compose.dev.yml`.
 
 O sistema inteiro (os 4 serviços e a web) sobe com o script da web, com os repositórios clonados lado a lado:
@@ -68,8 +71,15 @@ scripts/derrubar-tudo.sh [--ref develop|main]
 ```
 
 Precisam de `gh` autenticado com acesso à organização, `aws` com a credencial do Lab e
-`kubectl`. Os dois conferem antes se a conta da credencial é a da variável
-`AWS_ACCOUNT_ID` da org; se não for, saem com 4 e pedem para rodar o `aws-refresh`.
+`kubectl`. Antes de disparar qualquer coisa, os dois conferem:
+
+- a variável `AWS_HABILITADO` da org. Se não for `true`, saem com 6 e mostram o comando para ligar: sem ela, os CDs
+  pulam os passos da AWS e terminam verdes sem criar nada;
+- a conta da credencial. Se não for a da variável `AWS_ACCOUNT_ID` da org, saem com 4 e pedem para rodar o
+  `aws-refresh`.
+
+Para outra organização do GitHub, defina `HCK_ORG`. O passo a passo completo, do clone ao ambiente no ar, está no
+[guia de execução](docs/guia-de-execucao.md).
 
 O `subir-tudo.sh` dispara e espera, nesta ordem: CD do infra-k8s; confere nodes `Ready`
 (reinicia as instâncias se nenhum voltar em 5 min); CD do infra-db; gateway só com a
@@ -119,6 +129,7 @@ O bucket de state e a conta vêm da credencial do Lab; as credenciais são as me
 ## Links
 
 - [Arquitetura deste repositório](docs/arquitetura.md)
+- [Guia de execução (do zero, local e AWS)](docs/guia-de-execucao.md)
 - [Scripts de criação (infra, SQL, migrations)](docs/scripts-de-criacao.md)
 - [Visão geral da arquitetura do FIAP X](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-video-service/blob/main/docs/arquitetura/visao-geral.md)
 - [hck-fiapx-infra-k8s](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-infra-k8s) (sobe antes deste)
