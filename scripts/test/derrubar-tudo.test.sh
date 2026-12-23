@@ -40,6 +40,14 @@ else
   falha "confirmação diferente da conta: sai 3 sem esvaziar bucket nem disparar destroy" "status=$STATUS runs=$RUNS"
 fi
 
+# 1b. AWS_HABILITADO desligado → sai 6 sem esvaziar bucket nem disparar destroy
+GH_FAKE_HABILITADO=false rodar 123456789012
+if [ "$STATUS" -eq 6 ] && [ -z "$RUNS" ] && ! grep -q 's3 rm' "$FAKE_LOG" && grep -q 'AWS_HABILITADO' <<<"$SAIDA"; then
+  ok "AWS_HABILITADO desligado: sai 6 sem esvaziar bucket nem disparar destroy"
+else
+  falha "AWS_HABILITADO desligado: sai 6 sem esvaziar bucket nem disparar destroy" "status=$STATUS runs=$RUNS saida=$SAIDA"
+fi
+
 # 2. conta divergente da org → sai 4 antes de perguntar
 AWS_FAKE_CONTA=999999999999 rodar 999999999999
 if [ "$STATUS" -eq 4 ] && [ -z "$RUNS" ] && ! grep -q 's3 rm' "$FAKE_LOG"; then

@@ -39,6 +39,18 @@ conferir_conta() {
   printf '%s' "$conta"
 }
 
+# Sai 6 se a variável AWS_HABILITADO da org não for "true": os CDs pulam os jobs que tocam
+# a AWS e terminariam "verdes" sem criar (ou apagar) nada.
+conferir_habilitado() {
+  local valor
+  valor="$(gh variable get AWS_HABILITADO --org "$ORG" 2>/dev/null | tr -d '\r[:space:]')" || true
+  if [ "$valor" != "true" ]; then
+    erro "a variável AWS_HABILITADO da org $ORG é '${valor:-<ausente>}': os CDs pulariam tudo o que toca a AWS."
+    erro "Ligue com: gh variable set AWS_HABILITADO --org $ORG --visibility all --body true"
+    exit 6
+  fi
+}
+
 # Instante (UTC, ISO 8601) de alguns segundos atrás, com GNU date ou BSD date.
 instante_utc() {
   local antes="$1" agora

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sobe o FIAP X inteiro numa conta do Lab, na ordem das dependências, disparando os
 # CDs pelo GitHub Actions e esperando cada um:
-#   1. confere conta da credencial × AWS_ACCOUNT_ID da org (sai 4 se divergir);
+#   1. confere a variável AWS_HABILITADO=true da org (sai 6 se não) e a conta da
+#      credencial × AWS_ACCOUNT_ID da org (sai 4 se divergir);
 #   2. CD do hck-fiapx-infra-k8s (rede, EKS, S3, mensageria, add-ons);
 #   3. nodes Ready (reboot se nenhum voltar em 5 min; sai 5 se nem assim);
 #   4. CD do hck-fiapx-infra-db;
@@ -54,6 +55,7 @@ etapa() {
   disparar_e_esperar "$@"
 }
 
+conferir_habilitado
 CONTA="$(conferir_conta)"
 info "conta $CONTA confere com AWS_ACCOUNT_ID; ref $REF; ambientes ${LISTA_AMBIENTES[*]}"
 

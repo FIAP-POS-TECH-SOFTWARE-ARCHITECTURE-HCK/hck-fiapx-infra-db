@@ -4,6 +4,7 @@
 #
 # Variáveis que controlam os falsos:
 #   GH_FAKE_CONTA            valor de `gh variable get AWS_ACCOUNT_ID` (vazio = variável ausente)
+#   GH_FAKE_HABILITADO       valor de `gh variable get AWS_HABILITADO` (padrão true; vazio = variável ausente)
 #   GH_FAKE_FALHA            "<repo>:<workflow>" cujo run termina com falha no `gh run watch`
 #   GH_FAKE_SEM_WORKFLOW     "<repo>:<workflow>" que ainda não existe (`gh workflow view` falha)
 #   AWS_FAKE_CONTA           conta devolvida pelo sts
@@ -24,6 +25,11 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 case "$1 $2" in
   "variable get")
+    if [ "$3" = "AWS_HABILITADO" ]; then
+      [ -n "${GH_FAKE_HABILITADO-true}" ] || { echo "variable AWS_HABILITADO was not found" >&2; exit 1; }
+      printf '%s\n' "${GH_FAKE_HABILITADO-true}"
+      exit 0
+    fi
     [ -n "${GH_FAKE_CONTA:-}" ] || { echo "variable AWS_ACCOUNT_ID was not found" >&2; exit 1; }
     printf '%s\n' "$GH_FAKE_CONTA" ;;
   "workflow view")
