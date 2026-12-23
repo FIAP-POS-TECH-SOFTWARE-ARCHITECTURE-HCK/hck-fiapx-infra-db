@@ -44,6 +44,16 @@ else
   falha "AWS_ACCOUNT_ID ausente: sai 4 sem disparar nada" "status=$STATUS runs=$RUNS"
 fi
 
+# 2b. AWS_HABILITADO desligado ou ausente → sai 6 sem disparar nada (os CDs só pulariam os jobs)
+for valor in false ""; do
+  GH_FAKE_HABILITADO="$valor" rodar
+  if [ "$STATUS" -eq 6 ] && [ -z "$RUNS" ] && grep -q 'AWS_HABILITADO' <<<"$SAIDA"; then
+    ok "AWS_HABILITADO='$valor': sai 6, explica e não dispara nenhum workflow"
+  else
+    falha "AWS_HABILITADO='$valor': sai 6, explica e não dispara nenhum workflow" "status=$STATUS runs=$RUNS saida=$SAIDA"
+  fi
+done
+
 # 3. ordem completa dos workflows
 rodar --ref develop
 ESPERADO="hck-fiapx-infra-k8s cd.yml ref=develop acao=apply

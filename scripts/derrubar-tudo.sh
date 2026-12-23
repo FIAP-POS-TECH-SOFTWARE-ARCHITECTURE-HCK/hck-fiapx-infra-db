@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Derruba o FIAP X inteiro da conta do Lab (o bucket de state fica):
-#   1. confere conta da credencial × AWS_ACCOUNT_ID da org (sai 4 se divergir);
+#   1. confere a variável AWS_HABILITADO=true da org (sai 6 se não) e a conta da
+#      credencial × AWS_ACCOUNT_ID da org (sai 4 se divergir);
 #   2. pede para digitar o número da conta (sai 3 se não bater);
 #   3. esvazia os buckets hck-fiapx-videos-* (vídeos e zips dos usuários);
 #   4. terraform destroy do gateway, do hck-fiapx-infra-db e do hck-fiapx-infra-k8s,
@@ -29,6 +30,7 @@ done
 [ -n "$REF" ] || uso
 WORKFLOW_GATEWAY="${WORKFLOW_GATEWAY:-gateway.yml}"
 
+conferir_habilitado
 CONTA="$(conferir_conta)"
 echo "Isto apaga TUDO do FIAP X na conta $CONTA: cluster, bancos (com os dados), filas e vídeos."
 printf 'Digite o número da conta para confirmar: '
